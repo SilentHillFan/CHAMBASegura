@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.chambasegura.data.local.ChambaDatabase
+import com.example.chambasegura.data.local.SeedCallback
 import com.example.chambasegura.data.local.dao.ResenaDao
 import com.example.chambasegura.data.local.dao.TrabajadorDao
 import com.example.chambasegura.data.local.dao.UsuarioDao
@@ -131,6 +132,24 @@ class PersistenciaTest {
     }
 
     @Test
+    fun `el_texto_libre_tambien_busca_por_categoria`() = runBlocking {
+        // Quien se anuncia como "Plomera" debe aparecer al buscar "plomero":
+        // el genero del oficio no debe esconder resultados.
+        trabajadorDao.insertarTodos(
+            listOf(
+                trabajador(1, nombre = "Maria Munoz", oficio = "Plomera", categoria = "PLOMERO"),
+                trabajador(2, nombre = "Luis Cruz", oficio = "Tecnico", categoria = "ELECTRICISTA")
+            )
+        )
+
+        // En ambos casos la coincidencia viene de la categoria: el oficio no
+        // contiene el texto escrito ("Plomera" ni "Tecnico" incluyen "plomero"
+        // ni "electricista").
+        assertEquals(listOf(1L), trabajadorDao.buscar("plomero", null, 0).first().map { it.id })
+        assertEquals(listOf(2L), trabajadorDao.buscar("electricista", null, 0).first().map { it.id })
+    }
+
+    @Test
     fun `recalcular_calificacion_promedia_y_cuenta_las_resenas`() = runBlocking {
         trabajadorDao.insertarTodos(listOf(trabajador(1).copy(calificacion = 0.0)))
         resenaDao.insertar(ResenaEntity(trabajadorId = 1, clienteNombre = "Ana", estrellas = 5, comentario = "Bien", fecha = "01/12/2026"))
@@ -153,6 +172,44 @@ class PersistenciaTest {
         val actualizado = trabajadorDao.porId(1)!!
         assertEquals(0.0, actualizado.calificacion, 0.0001)
         assertEquals(0, actualizado.totalResenas)
+    }
+
+    // ------------------------------------------------------------------ seed
+
+    @Test
+    fun `el_seed_crea_doce_perfiles_con_resenas_coherentes`() = runBlocking {
+        // Se replica el mismo callback que usa la app al crear la base: si el
+        // SQL del seed estuviera mal, esta prueba fallaria en el dispositivo.
+        val dbConSeed = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            ChambaDatabase::class.java
+        ).addCallback(SeedCallback()).allowMainThreadQueries().build()
+
+        try {
+            val dao = dbConSeed.trabajadorDao()
+            val resenas = dbConSeed.resenaDao()
+
+            assertEquals(12, dao.contar())
+
+            // Lo que anuncia el listado debe coincidir con la tabla de resenas.
+            dao.observarTodos().first().forEach { perfil ->
+                assertEquals(
+                    "total de ${perfil.nombre}",
+                    perfil.totalResenas,
+                    resenas.contar(perfil.id)
+                )
+                val promedio = resenas.observarPorTrabajador(perfil.id).first()
+                    .map { it.estrellas }.average()
+                assertEquals(
+                    "promedio de ${perfil.nombre}",
+                    perfil.calificacion,
+                    promedio,
+                    0.05
+                )
+            }
+        } finally {
+            dbConSeed.close()
+        }
     }
 
     // ----------------------------------------------------------------- usuarios

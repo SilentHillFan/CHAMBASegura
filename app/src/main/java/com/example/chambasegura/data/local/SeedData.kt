@@ -1,5 +1,6 @@
 package com.example.chambasegura.data.local
 
+import com.example.chambasegura.data.local.entity.ResenaEntity
 import com.example.chambasegura.data.local.entity.TrabajadorEntity
 
 /**
@@ -8,6 +9,11 @@ import com.example.chambasegura.data.local.entity.TrabajadorEntity
  * Se inserta una sola vez (Room ejecuta [Callback.onCreate] la primera vez que
  * se crea el archivo .db). Los nombres, oficios y colonias son de muestra y
  * representan los 12 perfiles que se describen en la Actividad 6.1.
+ *
+ * Junto con cada perfil se siembran tambien sus resenas: de esa forma el
+ * promedio y el total que muestra el listado **coinciden** con el contenido de
+ * la tabla `resenas` (si solo existieran los contadores, el perfil diria
+ * "87 resenas" con la lista vacia, lo cual es una contradiccion visible).
  */
 object SeedData {
 
@@ -97,4 +103,65 @@ object SeedData {
             telefono = "6671234512", serviciosRealizados = 305
         )
     )
+
+    /** Clientes de muestra que aparecen en las reseñas sembradas. */
+    private val clientes = listOf(
+        "Ana Belen Rodriguez", "Carlos Mendoza", "Fernanda Lopez", "Ricardo Palma",
+        "Sofia Estrada", "Jorge Villalobos", "Paola Rios", "Mateo Sandoval",
+        "Gabriela Torres", "Hector Zamudio", "Valeria Ochoa", "Ignacio Rubio"
+    )
+
+    /** Comentarios breves y neutros, en espanol. */
+    private val comentarios = listOf(
+        "Trabajo rapido y limpio, recomendado.",
+        "Llego a la hora acordada y resolvio el problema.",
+        "Buen trato y precio justo.",
+        "Explico bien que iba a hacer antes de empezar.",
+        "Quedo todo funcionando a la primera.",
+        "Muy profesional, volvere a llamarlo.",
+        "Puntual y con las herramientas necesarias.",
+        "Cumplio con lo prometido."
+    )
+
+    /** Fechas en formato dd/MM/yyyy, de la mas reciente a la mas antigua. */
+    private val fechas = listOf(
+        "28/11/2026", "21/11/2026", "14/11/2026", "07/11/2026",
+        "31/10/2026", "24/10/2026", "17/10/2026", "10/10/2026"
+    )
+
+    /**
+     * Resenas consistentes con `calificacion` y `totalResenas` de cada perfil.
+     *
+     * El promedio objetivo tiene un decimal, asi que se parte de 4 estrellas y
+     * se sube a 5 la cantidad de reseñas necesaria para alcanzar la suma
+     * `round(promedio * total)`. Con eso `AVG(estrellas)` devuelve el mismo
+     * valor que anuncia el listado y `COUNT(*)` coincide con el total.
+     *
+     * @param idTrabajador id con el que quedo registrado el perfil (1..12).
+     */
+    fun resenasDe(idTrabajador: Long): List<ResenaEntity> {
+        val indice = (idTrabajador - 1).toInt().coerceIn(0, trabajadores.size - 1)
+        val perfil = trabajadores[indice]
+        val total = perfil.totalResenas
+        val suma = Math.round(perfil.calificacion * total).toInt()
+        // Sobre una base de 4 estrellas, cuantas deben subir a 5.
+        val deCinco = (suma - 4 * total).coerceIn(0, total)
+        val unDia = 24L * 60 * 60 * 1000
+        val ahora = System.currentTimeMillis()
+
+        return (0 until total).map { i ->
+            ResenaEntity(
+                trabajadorId = idTrabajador,
+                clienteNombre = clientes[(indice + i) % clientes.size],
+                estrellas = if (i < deCinco) 5 else 4,
+                comentario = comentarios[(indice * 3 + i) % comentarios.size],
+                fecha = fechas[(indice + i) % fechas.size],
+                creadoEn = ahora - i * unDia
+            )
+        }
+    }
+
+    /** Todas las reseñas del catalogo, listas para una unica insercion. */
+    fun resenas(): List<ResenaEntity> =
+        trabajadores.flatMapIndexed { indice, _ -> resenasDe((indice + 1).toLong()) }
 }

@@ -9,6 +9,7 @@ import com.example.chambasegura.domain.repository.SolicitudRepository
 import com.example.chambasegura.domain.repository.TrabajadorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,21 +43,45 @@ class HomeViewModel @Inject constructor(
     private val soloDisponibles = MutableStateFlow(false)
     private val solicitudEstado = MutableStateFlow(EstadoHome())
 
-    val uiState: StateFlow<EstadoHome> = combine(
-        combine(texto, categoria, soloDisponibles) { t, c, s -> Triple(t, c, s) },
-        solicitudEstado
-    ) { filtros, base ->
-        base.copy(
-            textoBusqueda = filtros.first,
-            categoria = filtros.second,
-            soloDisponibles = filtros.third
-        )
-    }.flatMapLatest { parcial ->
+    /** Los tres filtros tal cual estan ahora mismo. */
+    private val filtros: Flow<Triple<String, Categoria?, Boolean>> =
+        combine(texto, categoria, soloDisponibles) { t, c, s -> Triple(t, c, s) }
+
+    /**
+     * Resultado de la consulta, etiquetado con los filtros con los que se
+     * calculo. Se separa del estado para que el texto capturado se refleje en
+     * la pantalla **en el mismo instante** en que se teclea: si el campo
+     * esperara a que Room respondiera, cada tecla posterior se sumaria al
+     * valor anterior y se perderian caracteres al escribir rapido.
+     */
+    private data class Resultado(
+        val filtros: Triple<String, Categoria?, Boolean>,
+        val trabajadores: List<Trabajador>
+    )
+
+    private val resultados: Flow<Resultado> = filtros.flatMapLatest { f ->
         trabajadorRepository.buscar(
-            texto = parcial.textoBusqueda,
-            categoria = parcial.categoria?.name,
-            soloDisponibles = parcial.soloDisponibles
-        ).map { lista -> parcial.copy(trabajadores = lista, cargando = false) }
+            texto = f.first,
+            categoria = f.second?.name,
+            soloDisponibles = f.third
+        ).map { lista -> Resultado(f, lista) }
+    }
+
+    val uiState: StateFlow<EstadoHome> = combine(
+        filtros,
+        resultados,
+        solicitudEstado
+    ) { actuales, ultimoResultado, base ->
+        val coinciden = ultimoResultado.filtros == actuales
+        base.copy(
+            textoBusqueda = actuales.first,
+            categoria = actuales.second,
+            soloDisponibles = actuales.third,
+            // Solo se sustituye la lista cuando ya corresponde a los filtros
+            // visibles; mientras llega, se conserva la anterior y se avisa.
+            trabajadores = if (coinciden) ultimoResultado.trabajadores else base.trabajadores,
+            cargando = !coinciden
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

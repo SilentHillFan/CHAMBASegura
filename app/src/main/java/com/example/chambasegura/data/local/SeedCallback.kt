@@ -15,20 +15,36 @@ class SeedCallback : RoomDatabase.Callback() {
 
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
-        val valores = SeedData.trabajadores.joinToString(",") { t ->
+        // Se asignan los ids 1..12 de forma explicita: la tabla esta vacia en
+        // este punto y de esa manera las reseñas pueden referenciarlos sin
+        // tener que consultarlos de vuelta.
+        val valores = SeedData.trabajadores.mapIndexed { indice, t ->
             "(" +
-                "${q(t.nombre)}, ${q(t.oficio)}, ${q(t.categoria)}, " +
+                "${indice + 1}, ${q(t.nombre)}, ${q(t.oficio)}, ${q(t.categoria)}, " +
                 "${t.calificacion}, ${t.totalResenas}, ${t.precioDesde}, " +
                 "${q(t.colonias)}, ${if (t.disponibleHoy) 1 else 0}, " +
                 "${if (t.verificado) 1 else 0}, ${t.experienciaAnios}, " +
                 "${q(t.descripcion)}, ${q(t.telefono)}, ${t.serviciosRealizados}" +
                 ")"
-        }
+        }.joinToString(",")
         db.execSQL(
             "INSERT INTO trabajadores " +
-                "(nombre, oficio, categoria, calificacion, totalResenas, precioDesde, " +
+                "(id, nombre, oficio, categoria, calificacion, totalResenas, precioDesde, " +
                 "colonias, disponibleHoy, verificado, experienciaAnios, descripcion, " +
                 "telefono, serviciosRealizados) VALUES $valores"
+        )
+
+        // Resenas del catalogo: mantienen el promedio y el total anunciados
+        // en el listado en sincronia con la tabla (ver SeedData.resenasDe).
+        val resenas = SeedData.resenas().joinToString(",") { r ->
+            "(" +
+                "${r.trabajadorId}, ${q(r.clienteNombre)}, ${r.estrellas}, " +
+                "${q(r.comentario)}, ${q(r.fecha)}, ${r.creadoEn}" +
+                ")"
+        }
+        db.execSQL(
+            "INSERT INTO resenas (trabajadorId, clienteNombre, estrellas, comentario, fecha, creadoEn) " +
+                "VALUES $resenas"
         )
     }
 

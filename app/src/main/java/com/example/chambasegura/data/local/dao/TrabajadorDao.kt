@@ -33,9 +33,11 @@ interface TrabajadorDao {
     suspend fun contar(): Int
 
     /**
-     * Filtrado combinado: texto libre sobre nombre/oficio/colonias mas los
-     * filtros rapidos. Se resuelve en SQLite para no traer registros que la
-     * UI descartaria inmediatamente.
+     * Filtrado combinado: texto libre sobre nombre/oficio/colonias **y la
+     * categoria**, mas los filtros rapidos. Incluir la categoria permite que
+     * escribir "plomero" encuentre tambien a quien se anuncia como "Plomera"
+     * (el genero del oficio no deberia esconder resultados). Se resuelve en
+     * SQLite para no traer registros que la UI descartaria inmediatamente.
      */
     @Query(
         """
@@ -43,6 +45,7 @@ interface TrabajadorDao {
         WHERE (:texto = ''
             OR LOWER(nombre) LIKE '%' || LOWER(:texto) || '%'
             OR LOWER(oficio) LIKE '%' || LOWER(:texto) || '%'
+            OR LOWER(categoria) LIKE '%' || LOWER(:texto) || '%'
             OR LOWER(colonias) LIKE '%' || LOWER(:texto) || '%')
           AND (:categoria IS NULL OR categoria = :categoria)
           AND (:soloDisponibles = 0 OR disponibleHoy = 1)
