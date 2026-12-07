@@ -1,0 +1,31 @@
+# --- Android / Gradle build artifacts ---
+.gradle/
+build/
+.cxx/
+.externalNativeBuild/
+captures/
+*.aab
+*.ap_
+*.dex
+
+# --- Signing secrets: la firma se genera en cada maquina, nunca se sube ---
+keystore/
+*.jks
+*.keystore
+*.p12
+
+# --- IDE / editor files ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.kotlin/
+.vscode/
+.DS_Store
+
+# --- Local config (rutas de la maquina y contrasenas de firma) ---
+local.properties
+
+# --- Archivos generados en tiempo de ejecucion ---
+captures/
+*.hprof
